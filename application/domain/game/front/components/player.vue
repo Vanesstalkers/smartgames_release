@@ -319,15 +319,18 @@ export default {
     /**
      * Смещение карты/костяшки внутри руки (drag по столу).
      * Хранится в player.handOffsets и бродкастится — соперники видят то же положение.
+     * Только для 3D-режима: в 2D рука работает ровно так, как работала до 3D.
      */
     handOffsetStyle(id) {
+      if (this.state?.viewMode !== '3d') return undefined;
       const offset = id && this.player?.handOffsets?.[id];
       if (!offset || (!offset.left && !offset.top)) return undefined;
       // Отдельное CSS-свойство translate не ломает transform (scale/rotate) элемента
       return { translate: `${offset.left}px ${offset.top}px` };
     },
-    /** Перетаскивание карты в руке: позиция уезжает в store и видна соперникам. */
+    /** Перетаскивание карты в руке (только 3D): позиция уезжает в store и видна соперникам. */
     onHandCardPointerDown(e) {
+      if (this.state?.viewMode !== '3d') return;
       if (!this.iam || this.gameState.viewerMode || e.button !== 0) return;
       const node = e.target?.closest?.('.card-event');
       if (!node || !node.closest('.hand-cards-list')) return;
@@ -338,6 +341,7 @@ export default {
       // начнёт вращаться вместе с перетаскиванием
       e.stopPropagation();
 
+      const pressedOnInfo = !!e.target?.closest?.('.card-info-btn');
       const startX = e.clientX;
       const startY = e.clientY;
       const base = this.readTranslate(node);
@@ -350,10 +354,22 @@ export default {
         moved = true;
         node.style.translate = `${Math.round(base.x + dx)}px ${Math.round(base.y + dy)}px`;
       };
-      const onUp = () => {
+      const onUp = (ev) => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
-        if (!moved) return;
+        if (!moved) {
+          // Кнопка «i» скрыта до наведения: если нажали в её область, пока она
+          // была невидима, нативный click ушёл бы в саму карту (выбор). Открываем
+          // информацию сами и гасим click по карте.
+          if (!pressedOnInfo) {
+            const infoBtn = node.querySelector('.card-info-btn');
+            if (infoBtn && this.isPointInElement(infoBtn, ev.clientX, ev.clientY)) {
+              this.suppressNextClick('.card-info-btn');
+              infoBtn.click();
+            }
+          }
+          return;
+        }
         // Погасить клик по карте, иначе сработает toggleSelect
         const stop = (ev2) => {
           ev2.stopPropagation();
@@ -370,6 +386,20 @@ export default {
 
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
+    },
+    isPointInElement(el, x, y) {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    },
+    suppressNextClick(allowSelector) {
+      const stop = (ev) => {
+        if (allowSelector && ev.target?.closest?.(allowSelector)) return;
+        ev.stopPropagation();
+        ev.preventDefault();
+      };
+      window.addEventListener('click', stop, true);
+      setTimeout(() => window.removeEventListener('click', stop, true), 150);
     },
     readTranslate(node) {
       const value = window.getComputedStyle(node).translate;

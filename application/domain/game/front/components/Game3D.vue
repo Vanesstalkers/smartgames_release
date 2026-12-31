@@ -11,11 +11,21 @@
     <div ref="boardSource" class="game-3d__board-source">
       <div ref="boardInner" class="game-3d__board-inner gp-content">
         <slot />
+      </div>
+    </div>
+    <!--
+      Рука — отдельный CSS3D-слой выше canvas костяшек (GLB): карты должны
+      перекрывать кости, когда лежат к камере ближе (как в лотке внизу стола).
+    -->
+    <div ref="hands3d" class="game-3d__hands3d" />
+    <div
+      v-if="$scopedSlots.hand || $slots.hand"
+      ref="handsSource"
+      class="game-3d__hands-source"
+    >
+      <div ref="handsInner" class="game-3d__hands-inner">
         <!-- Рука на плоскости стола (CSS3D), костяшки поднимаются в GLB -->
-        <div
-          v-if="$scopedSlots.hand || $slots.hand"
-          class="game-3d-hands"
-        >
+        <div class="game-3d-hands">
           <slot name="hand" />
         </div>
       </div>
@@ -48,6 +58,7 @@ import layoutMixin from '~/lib/game/front/3d/mixins/layout.mjs';
 import slotsMixin from '~/lib/game/front/3d/mixins/slots.mjs';
 import pointerMixin from '~/lib/game/front/3d/mixins/pointer.mjs';
 import diceMixin from './3d/mixins/dice.mjs';
+import cardMixin from './3d/mixins/card.mjs';
 import { createRelease3dConfig } from './3d/config.mjs';
 
 /**
@@ -59,7 +70,7 @@ import { createRelease3dConfig } from './3d/config.mjs';
  */
 export default {
   name: 'Game3D',
-  mixins: [coreConfigMixin, sceneMixin, boxesMixin, layoutMixin, slotsMixin, pointerMixin, diceMixin],
+  mixins: [coreConfigMixin, sceneMixin, boxesMixin, layoutMixin, slotsMixin, pointerMixin, diceMixin, cardMixin],
   props: {
     active: { type: Boolean, default: false },
   },
@@ -155,6 +166,35 @@ export default {
     z-index: 2;
   }
 
+  /* Слой руки выше canvas костяшек: карты перекрывают кости, когда ближе к камере */
+  &__hands3d {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  &__hands-source {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    transform-style: preserve-3d;
+  }
+
+  &__hands-inner {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-style: preserve-3d;
+
+    .domino-dice-3d-src-hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+  }
+
   &__dice-controls-hud {
     position: absolute;
     z-index: 5;
@@ -206,6 +246,16 @@ export default {
 /* Рука на плоскости CSS3D-стола (не screen-space HUD) */
 .game-3d-hands {
   pointer-events: none;
+  /* Цепочка preserve-3d нужна, чтобы translateZ карт в лотке реально поднимал
+     карты над плоскостью стола (иначе браузер сплющивает 3D-трансформ) */
+  transform-style: preserve-3d;
+}
+
+/* GLB-карта рисуется в WebGL; DOM-карта — только источник позиции/лица */
+.card-3d-src-hidden,
+.card-3d-src-hidden * {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .game-3d-hand-tray {
@@ -216,9 +266,12 @@ export default {
   align-items: flex-end;
   justify-content: center;
   padding: 8px 16px 12px;
-  background: linear-gradient(180deg, rgba(40, 28, 18, 0.15), rgba(40, 28, 18, 0.45));
+  /* Рука теперь в отдельном слое ВЫШЕ костяшек: полупрозрачная подложка лотка
+     затемняла бы GLB-кости, поэтому в 3D-режиме она прозрачная */
+  background: transparent;
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.08);
+  transform-style: preserve-3d;
 
   &:has(.player.hand-empty) {
     display: none;
@@ -228,6 +281,7 @@ export default {
     width: 100%;
     height: 100%;
     pointer-events: none;
+    transform-style: preserve-3d;
 
     > .inner-content {
       position: relative !important;
@@ -241,6 +295,7 @@ export default {
       align-items: center !important;
       flex-direction: column !important;
       pointer-events: auto;
+      transform-style: preserve-3d;
     }
 
     .player-hands {
@@ -253,6 +308,7 @@ export default {
       flex-direction: column !important;
       flex-wrap: nowrap;
       pointer-events: auto;
+      transform-style: preserve-3d;
     }
 
     .hand-planes {
@@ -300,6 +356,10 @@ export default {
       pointer-events: auto;
       padding-top: 12px;
       margin: 0 !important;
+      transform-style: preserve-3d;
+      /* Карты подняты на CARD_LIFT_PX над плоскостью стола; переменную ставит
+         3D-слой (scene.mjs), чтобы подъём карт и коробок менялся одним значением */
+      transform: translateZ(var(--g3d-card-lift, 0px));
     }
 
     .hand-cards {
@@ -316,7 +376,9 @@ export default {
       > .card-event {
         margin-top: 0 !important;
         flex-shrink: 0;
-        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.45);
+        /* В 3D объём даёт WebGL-коробка; CSS-тень рисовалась бы плоским чёрным
+           пятном на плоскости доски — выглядела как «карта ниже стола» */
+        box-shadow: none;
       }
 
       > .card-event.selected {

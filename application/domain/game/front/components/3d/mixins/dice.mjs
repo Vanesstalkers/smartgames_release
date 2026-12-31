@@ -38,6 +38,7 @@ export default {
     /** Хук ядра: сцена готова — грузим GLB-модель и спрайты очков. */
     onSceneReady() {
       this.loadDominoModel();
+      this.loadCardModel?.();
       loadDiceSpriteImages().then(() => {
         if (!this.diceItems) return;
         for (const [, item] of this.diceItems) {
@@ -252,7 +253,11 @@ export default {
       if (!hud || !host || !this.active) return;
 
       const inner = this.$refs.boardInner;
-      const picker = inner?.querySelector('.select-side-value') || null;
+      const handsInner = this.$refs.handsInner;
+      const picker =
+        inner?.querySelector('.select-side-value') ||
+        handsInner?.querySelector('.select-side-value') ||
+        null;
       if (!picker) {
         this.hideDiceValuePickerHud();
         return;
@@ -343,7 +348,9 @@ export default {
           const clone = hud.firstElementChild;
           if (!clone) return;
           const index = Array.from(clone.querySelectorAll(':scope > .el')).indexOf(btn);
-          const src = this.$refs.boardInner?.querySelector('.select-side-value');
+          const src =
+            this.$refs.boardInner?.querySelector('.select-side-value') ||
+            this.$refs.handsInner?.querySelector('.select-side-value');
           const srcBtn = src?.querySelectorAll(':scope > .el')?.[index];
           srcBtn?.click();
         });
@@ -803,7 +810,16 @@ export default {
       const used = new Set();
       const zoneStack = new Map();
 
-      inner.querySelectorAll('.plane .domino-dice, .bridge .domino-dice, .game-3d-hand-tray .domino-dice').forEach((node, i) => {
+      const handsInner = this.$refs.handsInner;
+      const diceNodes = [
+        ...inner.querySelectorAll(
+          '.plane .domino-dice, .bridge .domino-dice, .game-3d-hand-tray .domino-dice'
+        ),
+        ...(handsInner
+          ? handsInner.querySelectorAll('.game-3d-hand-tray .domino-dice')
+          : []),
+      ];
+      diceNodes.forEach((node, i) => {
         if (node.classList.contains('domino-dice-3d-face')) return;
         // Кости внутри preview-плоскости — это копия блока под курсором, не настоящая фигура.
         if (node.closest('.preview')) return;
