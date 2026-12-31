@@ -185,7 +185,7 @@
   }
 
   hasDiceReplacementEvent() {
-    return this.eventData.activeEvents.some(event => event.name === 'diceReplacementEvent');
+    return this.eventData.activeEvents.some((event) => event.name === 'diceReplacementEvent');
   }
 
   initTableDiceAction({ dice, player } = {}) {

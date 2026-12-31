@@ -6,6 +6,109 @@ function hideZonesAvailability() {
   if (!this.getStore().player[this.gameState.sessionPlayerId].eventData) return; // это баг, но поймать пока не получается
   this.getStore().player[this.gameState.sessionPlayerId].eventData.availableZones = [];
 }
+
+/**
+ * Как Zone.checkIsAvailable → status === 'rotate':
+ * нужно развернуть sideList / очки, чтобы совпасть с expectedValues соседей.
+ */
+export function zoneNeedsDiceRotate(store, zoneId, diceValues) {
+  const zone = store?.zone?.[zoneId];
+  if (!zone?.sideList?.length || !Array.isArray(diceValues) || diceValues.length < 2) return false;
+
+  const side0 = store.zoneside?.[zone.sideList[0]];
+  const side1 = store.zoneside?.[zone.sideList[1]];
+  if (!side0 || !side1) return false;
+
+  const expectedValues0 = side0.expectedValues || {};
+  const expectedValues1 = side1.expectedValues || {};
+  const size0 = Object.keys(expectedValues0).length;
+  const size1 = Object.keys(expectedValues1).length;
+  if (!size0 && !size1) return false;
+
+  const [v0, v1] = diceValues;
+  const match = (expected, size, value) => !size || (expected[value] && size === 1);
+
+  if (match(expectedValues0, size0, v0) && match(expectedValues1, size1, v1)) return false;
+  if (match(expectedValues0, size0, v1) && match(expectedValues1, size1, v0)) return true;
+  return false;
+}
+
+/**
+ * Сразу отражаем replaceDice в клиентском store (не ждём broadcast с сервера).
+ * Возвращает undo() на случай ошибки API.
+ */
+function optimisticReplaceDice({ diceId, zoneId }) {
+  if (!this.$set || !this.$delete) return null;
+
+  const store = this.getStore();
+  const zone = store.zone?.[zoneId];
+  const dice = store.dice?.[diceId];
+  const player = store.player?.[this.gameState.sessionPlayerId];
+  if (!zone || !dice) return null;
+
+  if (!zone.itemMap) this.$set(zone, 'itemMap', {});
+
+  const undoOps = [];
+  const set = (obj, key, val) => {
+    const had = Object.prototype.hasOwnProperty.call(obj, key);
+    const prev = obj[key];
+    this.$set(obj, key, val);
+    undoOps.push(() => {
+      if (!had || prev === undefined) this.$delete(obj, key);
+      else this.$set(obj, key, prev);
+    });
+  };
+  const del = (obj, key) => {
+    if (!Object.prototype.hasOwnProperty.call(obj, key)) return;
+    const prev = obj[key];
+    this.$delete(obj, key);
+    undoOps.push(() => this.$set(obj, key, prev));
+  };
+
+  // Убрать из руки / других контейнеров
+  for (const deck of Object.values(store.deck || {})) {
+    if (deck?.itemMap && Object.prototype.hasOwnProperty.call(deck.itemMap, diceId)) {
+      del(deck.itemMap, diceId);
+    }
+  }
+  for (const z of Object.values(store.zone || {})) {
+    if (z !== zone && z?.itemMap && Object.prototype.hasOwnProperty.call(z.itemMap, diceId)) {
+      del(z.itemMap, diceId);
+    }
+  }
+
+  // Удаляемые костяшки в целевой зоне — убрать сразу (замена)
+  for (const id of Object.keys(zone.itemMap)) {
+    if (!store.dice?.[id]?.deleted) continue;
+    del(zone.itemMap, id);
+    set(store.dice[id], 'deleted', null);
+  }
+
+  set(zone.itemMap, diceId, {});
+  const round = this.getGame?.(this.game?._id)?.round ?? this.currentRound?.();
+  if (round != null) set(dice, 'placedAtRound', round);
+  if (dice.deleted) set(dice, 'deleted', null);
+
+  // Автоповорот как на сервере (addItem status === 'rotate')
+  const values = (dice.sideList || []).map((sid) => store.diceside?.[sid]?.value);
+  if (zoneNeedsDiceRotate(store, zoneId, values) && Array.isArray(dice.sideList) && dice.sideList.length >= 2) {
+    set(dice, 'sideList', [...dice.sideList].reverse());
+  }
+
+  const prevZones = [...(player?.eventData?.availableZones || [])];
+  const prevPicked = this.gameCustom.pickedDiceId;
+  this.hideZonesAvailability();
+  this.gameCustom.pickedDiceId = '';
+  undoOps.push(() => {
+    if (player?.eventData) player.eventData.availableZones = prevZones;
+    this.gameCustom.pickedDiceId = prevPicked;
+  });
+
+  return () => {
+    for (let i = undoOps.length - 1; i >= 0; i--) undoOps[i]();
+  };
+}
+
 function calcGamePlaneCustomStyleData({ gamePlaneScale, isMobile }) {
   const p = {};
   const gamePlane = document.getElementById('gamePlane');
@@ -46,7 +149,54 @@ function calcGamePlaneCustomStyleData({ gamePlaneScale, isMobile }) {
 function hidePreviewPlanes() {
   this.gameCustom.selectedFakePlanes = {};
 }
-export default { zoneAvailable, hideZonesAvailability, calcGamePlaneCustomStyleData, hidePreviewPlanes };
+
+/** Стиль preview-плоскости с учётом rotation (как в previewPlaneOnField). */
+function buildFakePlanePreviewStyle(previewStyle) {
+  const style = { ...previewStyle };
+  switch (Number(style.rotation) || 0) {
+    case 1:
+      style.left = parseInt(style.left, 10) + parseInt(style.width, 10);
+      break;
+    case 2:
+      style.left = parseInt(style.left, 10) + parseInt(style.width, 10);
+      style.top = parseInt(style.top, 10) + parseInt(style.height, 10);
+      break;
+    case 3:
+      style.top = parseInt(style.top, 10) + parseInt(style.height, 10);
+      break;
+    default:
+      break;
+  }
+  delete style.width;
+  delete style.height;
+  return style;
+}
+
+/** Hover: показать preview блока без кнопки подтверждения. */
+function showFakePlaneHoverPreview({ joinPlaneId, style: previewStyle }) {
+  if (!joinPlaneId || !previewStyle) return;
+  if (this.gameState?.cardWorkerAction?.show) return; // после клика не перебиваем выбор
+  const style = buildFakePlanePreviewStyle(previewStyle);
+  this.hidePreviewPlanes();
+  if (this.$set) this.$set(this.gameCustom.selectedFakePlanes, joinPlaneId, style);
+  else this.gameCustom.selectedFakePlanes = { [joinPlaneId]: style };
+}
+
+function clearFakePlaneHoverPreview() {
+  if (this.gameState?.cardWorkerAction?.show) return;
+  this.hidePreviewPlanes();
+}
+
+export default {
+  zoneAvailable,
+  hideZonesAvailability,
+  optimisticReplaceDice,
+  calcGamePlaneCustomStyleData,
+  hidePreviewPlanes,
+  buildFakePlanePreviewStyle,
+  showFakePlaneHoverPreview,
+  clearFakePlaneHoverPreview,
+};
 
 export const gameCustomArgs = {
   pickedDiceId: '',

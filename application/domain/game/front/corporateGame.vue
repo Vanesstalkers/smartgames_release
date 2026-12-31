@@ -66,6 +66,81 @@
       </div>
     </template>
 
+    <template #game3d="slotProps">
+      <game3d :active="Boolean(slotProps && slotProps.active)">
+        <div
+          v-for="game in planeViewGames"
+          :key="'3d-' + game.gameId"
+          :gameId="game.gameId"
+          :class="[
+            'gp',
+            game.my ? 'my-field' : '',
+            game.roundReady ? 'round-ready' : '',
+            allGamesMerged ? 'all-games-merged' : '',
+            sessionPlayerGame.merged ? 'session-game-merged' : '',
+            restoringGameState ? 'restoring-game' : '',
+          ]"
+          :style="{ ...gamePlaneStyle(game.gameId) }"
+        >
+          <div class="gp-content" :style="{ ...gamePlaneContentControlStyle(game.gameId) }">
+            <plane
+              v-for="id in Object.keys(game.table?.itemMap || {})"
+              :key="'3d-' + id"
+              :planeId="id"
+              css3d
+            />
+            <bridge v-for="id in Object.keys(game.bridgeMap || {})" :key="'3d-b-' + id" :bridgeId="id" />
+
+            <div>
+              <div
+                v-for="position in possibleAddPlanePositions(game)"
+                :key="'3d-' + position.code"
+                :joinPortId="position.joinPortId"
+                :joinPortDirect="position.joinPortDirect"
+                :targetPortId="position.targetPortId"
+                :targetPortDirect="position.targetPortDirect"
+                :data-join-plane-id="position.joinPlaneId"
+                :data-rotation="position.style.rotation"
+                :style="position.style"
+                :class="['fake-plane', position.code === selectedFakePlanePosition ? 'hidden' : '']"
+                @click="previewPlaneOnField($event, position)"
+              />
+              <plane
+                v-for="[_id, style] of Object.entries(gameCustom.selectedFakePlanes[game.gameId] || {})"
+                :key="'3d-' + _id + '_preview'"
+                :planeId="_id"
+                :viewStyle="style"
+                :class="['preview']"
+                css3d
+              />
+            </div>
+          </div>
+        </div>
+
+        <template #hand>
+          <div class="game-3d-hand-tray" data-seat="bottom">
+            <player
+              v-if="gameState.sessionPlayerId || gameState.sessionViewerId"
+              :playerId="gameState.sessionPlayerId"
+              :viewerId="gameState.sessionViewerId"
+              :customClass="[`scale-${state.guiScale}`]"
+              :iam="true"
+              :showControls="false"
+              :handOnly="true"
+            />
+          </div>
+          <div
+            v-for="(id, index) in corporateHandPlayerIds"
+            :key="'3d-hand-' + id"
+            class="game-3d-hand-tray"
+            :data-seat="corporateHandSeat(index, corporateHandPlayerIds.length)"
+          >
+            <player :playerId="id" :customClass="[`idx-${index}`]" :showControls="false" :handOnly="true" />
+          </div>
+        </template>
+      </game3d>
+    </template>
+
     <template #gameinfo="{} = {}">
       <div :class="['wrapper decks ', allGamesMerged ? 'show-super' : '']">
         <div class="game-status-label">
@@ -192,6 +267,7 @@ import card from './components/card.vue';
 import player from './components/player.vue';
 import plane from './components/plane.vue';
 import bridge from './components/bridge.vue';
+import game3d from './components/Game3D.vue';
 
 export default {
   components: {
@@ -202,6 +278,7 @@ export default {
     card,
     plane,
     bridge,
+    game3d,
   },
   props: {},
   data() {
@@ -334,6 +411,10 @@ export default {
 
       const result = curPlayerIdx != -1 ? ids.slice(curPlayerIdx + 1).concat(ids.slice(0, curPlayerIdx)) : ids;
       return result;
+    },
+    /** Игроки, чьи руки показываем лотками в 3D (максимум 3 места: left/top/right). */
+    corporateHandPlayerIds() {
+      return (this.playerIds || []).filter((id) => id !== this.gameState.sessionPlayerId).slice(0, 3);
     },
     sessionUserCardDeckLength() {
       return (
@@ -577,9 +658,16 @@ export default {
       ].join(' ');
       return { transform, transformOrigin };
     },
+    /** Место лотка руки в 3D: своя — снизу, остальные — по сторонам стола. */
+    corporateHandSeat(index, count) {
+      if (count <= 1) return 'top';
+      if (count === 2) return index === 0 ? 'left' : 'right';
+      if (index === 0) return 'left';
+      if (index === count - 1) return 'right';
+      return 'top';
+    },
     gamePlaneStyle(gameId) {
       const { x, y } = this.getGamePlaneOffsets()[gameId];
-
       const gameTransformOrigin = this.gameCustom.gamePlaneTransformOrigin[gameId];
       return { transform: `translate(${x}px, ${y - (gameTransformOrigin?.y ?? 0)}px)` };
     },

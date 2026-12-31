@@ -59,21 +59,26 @@ export default {
   },
   methods: {
     async putDice() {
-      if (this.gameCustom.pickedDiceId) {
-        await this.handleGameApi(
-          {
-            name: 'replaceDice',
-            gameId: this.game._id,
-            data: { diceId: this.gameCustom.pickedDiceId, zoneId: this.zoneId },
+      if (!this.gameCustom.pickedDiceId) return;
+      const diceId = this.gameCustom.pickedDiceId;
+      const undo = this.optimisticReplaceDice?.({ diceId, zoneId: this.zoneId });
+      await this.handleGameApi(
+        {
+          name: 'replaceDice',
+          gameId: this.game._id,
+          data: { diceId, zoneId: this.zoneId },
+        },
+        {
+          onSuccess: () => {
+            this.gameCustom.pickedDiceId = '';
+            this.hideZonesAvailability();
           },
-          {
-            onSuccess: (res) => {
-              this.gameCustom.pickedDiceId = '';
-              this.hideZonesAvailability();
-            },
-          }
-        );
-      }
+          onError: (err) => {
+            undo?.();
+            (window.prettyAlert || console.error)(err);
+          },
+        }
+      );
     },
   },
 };

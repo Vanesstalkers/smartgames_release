@@ -7,6 +7,8 @@
     this.broadcastableFields([
       ...['_id', 'code', 'zoneMap', 'portMap', 'customClass'],
       ...['price', 'width', 'height', 'left', 'top', 'rotation', 'eventData'],
+      // release нужен клиенту (класс .release в 2D и состояние блока в 3D)
+      ...['release', 'cardPlane', 'visible'],
     ]);
 
     const { price, width, height, left = 0, top = 0, rotation = 0 } = data;

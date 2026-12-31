@@ -1,12 +1,18 @@
 <template>
-  <div v-if="dice || fakeDice" :code="dice.code" :class="[
-    'domino-dice',
-    dice.deleted ? 'deleted' : '',
-    locked ? 'locked' : '',
-    selectable ? 'selectable' : '',
-    hide ? 'hide' : '',
-    isPicked ? 'picked' : '',
-  ]" v-on:click="(e) => (selectable ? chooseDice() : pickDice())">
+  <div
+    v-if="dice || fakeDice"
+    :code="dice.code"
+    v-bind="diceDomBind"
+    :class="[
+      'domino-dice',
+      dice.deleted ? 'deleted' : '',
+      locked ? 'locked' : '',
+      selectable ? 'selectable' : '',
+      hide ? 'hide' : '',
+      isPicked ? 'picked' : '',
+    ]"
+    v-on:click="(e) => (selectable ? chooseDice() : pickDice())"
+  >
     <div v-if="!locked && !zone?.available && !this.gameState.viewerMode" class="controls">
       <div :class="['control rotate', dice.deleted ? 'hidden' : '']" v-on:click.stop="rotateDice">
         <font-awesome-icon :icon="['fas', 'rotate']" size="2xl" style="color: #f4e205" />
@@ -108,6 +114,17 @@ export default {
     },
     isPicked() {
       return this.gameCustom.pickedDiceId === this.diceId;
+    },
+    /** Данные для 3D-грани: не зависят от getComputedStyle / mid-patch DOM */
+    diceDomBind() {
+      const values = (this.sideList || []).map((s) => (s?.value === undefined || s?.value === null ? '' : s.value));
+      const template = this.fakeDice ? 'default' : this.sourceGame?.templates?.code || 'default';
+      return {
+        'data-dice-id': this.diceId || '',
+        'data-face-values': values.join(','),
+        'data-face-template': template,
+        'data-face-vertical': this.zone?.vertical ? '1' : '0',
+      };
     },
   },
   methods: {

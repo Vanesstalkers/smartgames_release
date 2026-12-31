@@ -5,23 +5,30 @@
       'player',
       ...customClass,
       iam ? 'iam' : '',
+      handOnly ? 'hand-only' : '',
+      handOnly && hasPlaneInHand ? 'hand-empty' : '',
       player.active && player.ready ? 'active' : '',
       !player.ready ? 'not-ready' : '',
     ]"
   >
-    <div class="inner-content" :style="{ justifyContent: 'flex-end' }">
+    <div class="inner-content" :style="{ justifyContent: handOnly ? 'center' : 'flex-end' }">
       <div
         class="player-hands"
         v-if="game.status != 'WAIT_FOR_PLAYERS'"
-        :style="{ justifyContent: 'flex-end', maxWidth: state.innerWidth - 200 + 'px' }"
+        :style="{
+          justifyContent: handOnly ? 'center' : 'flex-end',
+          maxWidth: handOnly ? 'none' : state.innerWidth - 200 + 'px',
+        }"
       >
         <div
-          v-if="hasPlaneInHand"
+          v-if="hasPlaneInHand && !handOnly"
           class="hand-planes"
           :style="{
-            ...(iam
-              ? { marginRight: state.isPortrait ? '-120px' : Math.max(500, 70 * planeInHandIds.length) + 'px' }
-              : { marginLeft: (state.isPortrait ? -1 : 1) * Math.max(150, 20 * planeInHandIds.length) + 'px' }),
+            ...(handOnly
+              ? {}
+              : iam
+                ? { marginRight: state.isPortrait ? '-120px' : Math.max(500, 70 * planeInHandIds.length) + 'px' }
+                : { marginLeft: (state.isPortrait ? -1 : 1) * Math.max(150, 20 * planeInHandIds.length) + 'px' }),
           }"
         >
           <plane
@@ -36,7 +43,7 @@
 
         <div v-if="!hasPlaneInHand" class="hand-dices-list">
           <div v-for="deck in dominoDecks" :key="deck._id" class="hand-dices-list-content">
-            <div v-if="iam || showDecks || !state.isPortrait" class="hand-dices">
+            <div v-if="handOnly || iam || showDecks || !state.isPortrait" class="hand-dices">
               <dice
                 v-for="id in Object.keys(deck.itemMap)"
                 :key="id"
@@ -44,6 +51,7 @@
                 :inHand="true"
                 :iam="iam"
                 :gameId="player.gameId"
+                :style="handOffsetStyle(id)"
               />
               <card v-if="iam && deck.subtype === 'teamlead'" :cardData="{ name: 'teamlead' }" />
               <card v-if="iam && deck.subtype === 'flowstate'" :cardData="{ name: 'flowstate' }" />
@@ -52,12 +60,15 @@
         </div>
         <div
           v-if="
-            ((iam && gameCustom.viewerState.showCards[player._id] !== false && (showCards || !showIamCardToggle)) ||
-              (gameState.viewerMode && gameCustom.viewerState.showCards[player._id] === true)) &&
-            !hasPlaneInHand &&
-            !state.isPortrait
+            handOnly
+              ? !hasPlaneInHand && cardsVisibleForViewer
+              : ((iam && gameCustom.viewerState.showCards[player._id] !== false && (showCards || !showIamCardToggle)) ||
+                  (gameState.viewerMode && gameCustom.viewerState.showCards[player._id] === true)) &&
+                !hasPlaneInHand &&
+                !state.isPortrait
           "
           class="hand-cards-list"
+          @pointerdown="onHandCardPointerDown"
           :style="
             gameState.viewerMode
               ? {
@@ -74,12 +85,13 @@
               :key="id"
               :cardId="id"
               :canPlay="iam && sessionPlayerIsActive()"
+              :style="handOffsetStyle(id)"
             />
           </div>
         </div>
       </div>
 
-      <div class="tutorial-show-flex player-hands">
+      <div v-if="!handOnly" class="tutorial-show-flex player-hands">
         <div class="hand-dices-list">
           <div class="hand-dices-list-content">
             <div class="hand-dices" :style="{ marginLeft: '20px' }">
@@ -92,35 +104,37 @@
         </div>
       </div>
 
-      <div v-if="showIamCardToggle" class="iam-card-toggle" :style="cardEventCustomStyle" @click="toggleShowCards">
-        <div>{{ mainCardDeckItemsCount }}</div>
-      </div>
-      <div class="workers">
-        <div class="player-code">{{ player.code }}<br />{{ player._id }}</div>
-        <card-worker
-          :playerId="playerId"
-          :viewerId="viewerId"
-          :iam="iam"
-          :showControls="showControls"
-          :dominoDeckCount="mainDominoDeckItemsCount"
-          :cardDeckCount="mainCardDeckItemsCount"
-        />
-      </div>
-      <div
-        v-if="iam"
-        :class="[
-          'player-helper',
-          player.staticHelper?.text ? 'new-tutorial' : '',
-          helperChecked ? 'helper-checked' : '',
-        ]"
-      >
-        <dialog-helper
-          v-if="iam && player.staticHelper"
-          style="display: block"
-          :dialogStyle="{}"
-          :customData="player.staticHelper"
-        />
-      </div>
+      <template v-if="!handOnly">
+        <div v-if="showIamCardToggle" class="iam-card-toggle" :style="cardEventCustomStyle" @click="toggleShowCards">
+          <div>{{ mainCardDeckItemsCount }}</div>
+        </div>
+        <div class="workers">
+          <div class="player-code">{{ player.code }}<br />{{ player._id }}</div>
+          <card-worker
+            :playerId="playerId"
+            :viewerId="viewerId"
+            :iam="iam"
+            :showControls="showControls"
+            :dominoDeckCount="mainDominoDeckItemsCount"
+            :cardDeckCount="mainCardDeckItemsCount"
+          />
+        </div>
+        <div
+          v-if="iam"
+          :class="[
+            'player-helper',
+            player.staticHelper?.text ? 'new-tutorial' : '',
+            helperChecked ? 'helper-checked' : '',
+          ]"
+        >
+          <dialog-helper
+            v-if="iam && player.staticHelper"
+            style="display: block"
+            :dialogStyle="{}"
+            :customData="player.staticHelper"
+          />
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -150,6 +164,8 @@ export default {
     viewerId: String,
     iam: Boolean,
     showControls: Boolean,
+    /** Только рука (для дубля на 3D-столе) */
+    handOnly: Boolean,
   },
   data() {
     return { helperVisible: false, helperChecked: false, showCards: false };
@@ -188,6 +204,16 @@ export default {
     },
     viewer() {
       return this.store.viewer?.[this.viewerId] || {};
+    },
+    /**
+     * Видны ли карты этого игрока в 3D-лотке.
+     * В обычной игре — да (лоток заменяет 2D-руку), в viewer-режиме — только
+     * если зритель включил показ карт этому игроку (как в 2D).
+     */
+    cardsVisibleForViewer() {
+      if (!this.gameState.viewerMode) return true;
+      const showMap = this.gameCustom?.viewerState?.showCards || {};
+      return showMap[this.player._id] === true;
     },
     dominoDecks() {
       const decks = this.deckIds.map((id) => this.store.deck?.[id] || { itemMap: {} });
@@ -249,11 +275,20 @@ export default {
       return this.sessionPlayerIsActive() && this.sessionPlayerEventData.player?.[this.playerId]?.showDecks;
     },
     handCardsWidth() {
+      const count = this.mainCardDeckItemsCount;
+      if (this.handOnly) {
+        const cardWidth = 120;
+        const gap = 8;
+        const perRow = 5;
+        const cols = Math.min(perRow, Math.max(count, 0));
+        return cols > 0 ? `${cols * cardWidth + (cols - 1) * gap}px` : 'auto';
+      }
+
       const cardWidth = 130;
       const maxCardStack = 4;
-      const columns = Math.ceil(this.mainCardDeckItemsCount / maxCardStack);
+      const columns = Math.ceil(count / maxCardStack);
 
-      return !state.isMobile ? `${columns * cardWidth}px` : this.mainCardDeckItemsCount > 0 ? `${cardWidth}px` : 'auto';
+      return !state.isMobile ? `${columns * cardWidth}px` : count > 0 ? `${cardWidth}px` : 'auto';
     },
     gameStatus() {
       return this.game?.status || this.getSuperGame()?.status;
@@ -280,6 +315,67 @@ export default {
     toggleShowCards() {
       if (!this.iam) return;
       this.showCards = !this.showCards;
+    },
+    /**
+     * Смещение карты/костяшки внутри руки (drag по столу).
+     * Хранится в player.handOffsets и бродкастится — соперники видят то же положение.
+     */
+    handOffsetStyle(id) {
+      const offset = id && this.player?.handOffsets?.[id];
+      if (!offset || (!offset.left && !offset.top)) return undefined;
+      // Отдельное CSS-свойство translate не ломает transform (scale/rotate) элемента
+      return { translate: `${offset.left}px ${offset.top}px` };
+    },
+    /** Перетаскивание карты в руке: позиция уезжает в store и видна соперникам. */
+    onHandCardPointerDown(e) {
+      if (!this.iam || this.gameState.viewerMode || e.button !== 0) return;
+      const node = e.target?.closest?.('.card-event');
+      if (!node || !node.closest('.hand-cards-list')) return;
+      const cardId = node.getAttribute('data-card-id');
+      if (!cardId) return;
+
+      // Карта лежит над 3D-доской: не отдаём pointerdown камере, иначе поле
+      // начнёт вращаться вместе с перетаскиванием
+      e.stopPropagation();
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const base = this.readTranslate(node);
+      let moved = false;
+
+      const onMove = (ev) => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) < 5) return;
+        moved = true;
+        node.style.translate = `${Math.round(base.x + dx)}px ${Math.round(base.y + dy)}px`;
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        if (!moved) return;
+        // Погасить клик по карте, иначе сработает toggleSelect
+        const stop = (ev2) => {
+          ev2.stopPropagation();
+          ev2.preventDefault();
+        };
+        window.addEventListener('click', stop, true);
+        setTimeout(() => window.removeEventListener('click', stop, true), 120);
+        const offset = this.readTranslate(node);
+        this.handleGameApi?.({
+          name: 'moveHandItem',
+          data: { itemId: cardId, left: Math.round(offset.x), top: Math.round(offset.y) },
+        })?.catch?.(() => {});
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    readTranslate(node) {
+      const value = window.getComputedStyle(node).translate;
+      if (!value || value === 'none') return { x: 0, y: 0 };
+      const parts = value.split(' ').map((v) => parseFloat(v) || 0);
+      return { x: parts[0] || 0, y: parts[1] || 0 };
     },
   },
 };

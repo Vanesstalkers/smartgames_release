@@ -75,7 +75,7 @@
           this.emit('RESET');
 
           game.run('initGameFieldsMerge');
-          if (endRoundTriggered) game.findEvent({ name: 'initGameFieldsMerge' }).emit('END_ROUND')
+          if (endRoundTriggered) game.findEvent({ code: 'initGameFieldsMerge' }).emit('END_ROUND')
         },
         END_ROUND({ initPlayer }) {
           const game = this.data.mergedGame;

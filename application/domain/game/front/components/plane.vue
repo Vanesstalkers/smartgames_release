@@ -1,35 +1,61 @@
 <template>
-  <div v-if="plane._id || fakeId" :id="plane._id" :class="[
-    'plane',
-    fakeId ? 'fake' : '',
-    isSelectable ? 'selectable' : '',
-    isOneOfMany ? 'one-of-many' : '',
-    isExtraPlane ? 'extra' : '',
-    isPlacementRequired ? 'placement-required' : '',
-    game.merged && game.gameConfig === 'cooperative' ? 'source-game-merged' : '',
-    plane.release ? 'release' : '',
-    plane.anchorGameId === sessionPlayerGameId || plane.mergedGameId === sessionPlayerGameId ? 'anchor-team-field' : '',
-    ...plane.customClass,
-    ...Object.values(customClass),
-  ]" :style="customStyle" v-on:click.stop="(e) => (isSelectable ? choosePlane() : selectPlane(e))" :code="plane.code"
-    :anchorGameId="plane.anchorGameId">
-    <div v-if="plane._id && !gameState.viewerMode" class="price">{{ (plane.price *
-      1000).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') }}₽
+  <div
+    v-if="plane._id || fakeId"
+    :id="plane._id"
+    :class="[
+      'plane',
+      fakeId ? 'fake' : '',
+      isSelectable ? 'selectable' : '',
+      isOneOfMany ? 'one-of-many' : '',
+      isExtraPlane ? 'extra' : '',
+      isPlacementRequired ? 'placement-required' : '',
+      game.merged && game.gameConfig === 'cooperative' ? 'source-game-merged' : '',
+      plane.release ? 'release' : '',
+      plane.anchorGameId === sessionPlayerGameId || plane.mergedGameId === sessionPlayerGameId
+        ? 'anchor-team-field'
+        : '',
+      ...plane.customClass,
+      ...Object.values(customClass),
+    ]"
+    :style="customStyle"
+    v-on:click.stop="(e) => (isSelectable ? choosePlane() : selectPlane(e))"
+    :code="plane.code"
+    :anchorGameId="plane.anchorGameId"
+  >
+    <div v-if="plane._id && !gameState.viewerMode" class="price">
+      {{ (plane.price * 1000).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') }}₽
     </div>
     <div v-if="plane._id" class="zone-wraper">
-      <plane-zone v-for="id in zoneIds" :key="id" v-bind:zoneId="id" :linkLines="linkLines"
-        :gameId="plane.anchorGameId" />
+      <plane-zone
+        v-for="id in zoneIds"
+        :key="id"
+        v-bind:zoneId="id"
+        :linkLines="linkLines"
+        :gameId="plane.anchorGameId"
+      />
     </div>
     <div v-if="plane._id" class="port-wraper">
       <plane-port v-for="id in portIds" :key="id" v-bind:portId="id" :linkLines="linkLines" />
     </div>
     <div v-if="!isCardPlane" div class="custom-bg">
-      <span v-for="item in customBG(plane._id)" :key="item.code"
-        :style="`background-position-x: ${item.x}; background-position-y: ${item.y}`" />
+      <span
+        v-for="item in customBG(plane._id)"
+        :key="item.code"
+        :style="`background-position-x: ${item.x}; background-position-y: ${item.y}`"
+      />
     </div>
     <svg v-if="plane._id && !isCardPlane">
-      <line v-for="[key, line] in Object.entries(linkLines)" :key="key" :x1="line.x1" :y1="line.y1" :x2="line.x2"
-        :y2="line.y2" fill="none" stroke="yellow" stroke-width="10" />
+      <line
+        v-for="[key, line] in Object.entries(linkLines)"
+        :key="key"
+        :x1="line.x1"
+        :y1="line.y1"
+        :x2="line.x2"
+        :y2="line.y2"
+        fill="none"
+        stroke="yellow"
+        stroke-width="10"
+      />
     </svg>
   </div>
 </template>
@@ -59,6 +85,8 @@ export default {
       },
     },
     fake: Boolean,
+    /** @deprecated толщина теперь в Game3D (WebGL), проп оставлен для совместимости */
+    css3d: Boolean,
   },
   setup() {
     return inject('gameGlobals');
@@ -221,7 +249,6 @@ export default {
   filter: drop-shadow(0px 0px 24px black);
 
   &:not(.card-plane) {
-
     &:after,
     &:before {
       content: '';
@@ -288,8 +315,8 @@ export default {
     }
   }
 
-  >.zone-wraper,
-  >.port-wraper {
+  > .zone-wraper,
+  > .port-wraper {
     z-index: 1;
     position: relative;
   }
@@ -309,7 +336,7 @@ export default {
     --filter: grayscale(75%);
     --filter: grayscale(100%) brightness(200%) blur(2px);
 
-    >span {
+    > span {
       width: 80px;
       height: 80px;
       background-image: url(../assets/tiles.png);
@@ -324,7 +351,7 @@ export default {
     }
   }
 
-  >svg {
+  > svg {
     position: absolute;
     left: 0px;
     top: 0px;
@@ -345,7 +372,7 @@ export default {
     transform: rotate(270deg);
   }
 
-  >.price {
+  > .price {
     display: none;
     color: gold;
     font-size: 54px;

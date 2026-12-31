@@ -18,11 +18,13 @@
             :joinPortDirect="position.joinPortDirect"
             :targetPortId="position.targetPortId"
             :targetPortDirect="position.targetPortDirect"
+            :data-join-plane-id="position.joinPlaneId"
+            :data-rotation="position.style.rotation"
             :style="position.style"
             :class="['fake-plane', position.code === selectedFakePlanePosition ? 'hidden' : '']"
             @click="previewPlaneOnField($event, position)"
-            @mouseenter="zIndexDecrease($event, position.code)"
-            @mouseleave="zIndexRestore($event, position.code)"
+            @mouseenter="onFakePlaneEnter($event, position)"
+            @mouseleave="onFakePlaneLeave($event)"
           />
         </div>
 
@@ -34,6 +36,66 @@
           :class="['preview']"
         />
       </div>
+    </template>
+
+    <template #game3d="slotProps">
+      <game3d :active="Boolean(slotProps && slotProps.active)">
+        <plane v-for="id in Object.keys(tablePlanes.itemMap)" :key="'3d-' + id" :planeId="id" css3d />
+        <bridge v-for="id in Object.keys(game.bridgeMap || {})" :key="'3d-b-' + id" :bridgeId="id" />
+
+        <div v-for="positions in possibleAddPlanePositions" :key="'3d-fp-' + JSON.stringify(positions)">
+          <div
+            v-for="position in positions"
+            :key="
+              '3d-' +
+              position.joinPortId +
+              position.joinPortDirect +
+              position.targetPortId +
+              position.targetPortDirect
+            "
+            :joinPortId="position.joinPortId"
+            :joinPortDirect="position.joinPortDirect"
+            :targetPortId="position.targetPortId"
+            :targetPortDirect="position.targetPortDirect"
+            :data-join-plane-id="position.joinPlaneId"
+            :data-rotation="position.style.rotation"
+            :style="position.style"
+            :class="['fake-plane', position.code === selectedFakePlanePosition ? 'hidden' : '']"
+            @click="previewPlaneOnField($event, position)"
+          />
+        </div>
+
+        <plane
+          v-for="[_id, style] of Object.entries(gameCustom.selectedFakePlanes)"
+          :key="'3d-' + _id + '_preview'"
+          :planeId="_id"
+          :viewStyle="style"
+          :class="['preview']"
+          css3d
+        />
+
+        <template #hand>
+          <div class="game-3d-hand-tray" data-seat="bottom">
+            <player
+              v-if="gameState.sessionPlayerId || gameState.sessionViewerId"
+              :playerId="gameState.sessionPlayerId"
+              :viewerId="gameState.sessionViewerId"
+              :customClass="[`scale-${state.guiScale}`]"
+              :iam="true"
+              :showControls="false"
+              :handOnly="true"
+            />
+          </div>
+          <div
+            v-for="(id, index) in opponentPlayerIds"
+            :key="'3d-hand-' + id"
+            class="game-3d-hand-tray"
+            :data-seat="opponentHandSeat(index, opponentPlayerIds.length)"
+          >
+            <player :playerId="id" :customClass="[`idx-${index}`]" :showControls="false" :handOnly="true" />
+          </div>
+        </template>
+      </game3d>
     </template>
 
     <template #gameinfo="{} = {}">
@@ -105,6 +167,7 @@ import card from './components/card.vue';
 import player from './components/player.vue';
 import plane from './components/plane.vue';
 import bridge from './components/bridge.vue';
+import game3d from './components/Game3D.vue';
 
 export default {
   components: {
@@ -114,6 +177,7 @@ export default {
     tutorial,
     plane,
     bridge,
+    game3d,
   },
   props: {},
   data() {
@@ -209,6 +273,9 @@ export default {
       const result = ids.slice(curPlayerIdx + 1).concat(ids.slice(0, curPlayerIdx));
       return result;
     },
+    opponentPlayerIds() {
+      return (this.playerIds || []).filter((id) => id !== this.gameState.sessionPlayerId);
+    },
     sessionUserCardDeckLength() {
       return (
         Object.keys(
@@ -273,6 +340,13 @@ export default {
     },
   },
   methods: {
+    opponentHandSeat(index, count) {
+      if (count <= 1) return 'top';
+      if (count === 2) return index === 0 ? 'left' : 'right';
+      if (index === 0) return 'left';
+      if (index === count - 1) return 'right';
+      return 'top';
+    },
     customMenu({ menuWrapper, menuButtonsMap } = {}) {
       if (!menuButtonsMap) return [];
 
@@ -304,24 +378,15 @@ export default {
     },
     async previewPlaneOnField(event, position) {
       const { joinPlaneId, style: previewStyle, code } = position;
-      const style = { ...previewStyle };
-      switch (style.rotation) {
-        case 1:
-          style.left = parseInt(style.left) + parseInt(style.width);
-          break;
-        case 2:
-          style.left = parseInt(style.left) + parseInt(style.width);
-          style.top = parseInt(style.top) + parseInt(style.height);
-          break;
-        case 3:
-          style.top = parseInt(style.top) + parseInt(style.height);
-          break;
-      }
-      delete style.width;
-      delete style.height;
+      const style = this.buildFakePlanePreviewStyle(previewStyle);
 
       this.hidePreviewPlanes();
       this.$set(this.gameCustom.selectedFakePlanes, joinPlaneId, style);
+
+      const target = event?.target?.closest?.('.fake-plane') || event?.target;
+      const attrs = target?.attributes || {};
+      const readAttr = (name) =>
+        attrs[name]?.value || target?.getAttribute?.(name) || target?.getAttribute?.(name.toLowerCase());
 
       this.gameState.cardWorkerAction = {
         show: true,
@@ -333,10 +398,10 @@ export default {
             {
               name: 'putPlaneOnField',
               data: {
-                joinPortId: event.target.attributes.joinPortId.value,
-                targetPortId: event.target.attributes.targetPortId.value,
-                joinPortDirect: event.target.attributes.joinPortDirect.value,
-                targetPortDirect: event.target.attributes.targetPortDirect.value,
+                joinPortId: readAttr('joinPortId'),
+                targetPortId: readAttr('targetPortId'),
+                joinPortDirect: readAttr('joinPortDirect'),
+                targetPortDirect: readAttr('targetPortDirect'),
               },
             },
           ],
@@ -344,6 +409,14 @@ export default {
       };
 
       this.selectedFakePlanePosition = code;
+    },
+    onFakePlaneEnter(event, position) {
+      this.showFakePlaneHoverPreview(position);
+      this.zIndexDecrease(event, position.code);
+    },
+    onFakePlaneLeave(event) {
+      this.clearFakePlaneHoverPreview();
+      this.zIndexRestore(event);
     },
     zIndexDecrease(event) {
       clearTimeout(this.zIndexDecreaseChangeTimeout);

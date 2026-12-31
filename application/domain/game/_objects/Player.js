@@ -6,7 +6,10 @@
         availableZones: [], // без предустановленного значения не будет работать реактивность на фронте (сразу после запуска игры)
         availablePorts: [], // чтобы избавиться от лишних проверок в коде
       },
+      // Свободное расположение карт/костяшек в руке: { [itemId]: { left, top } }
+      handOffsets: {},
     });
+    this.broadcastableFields(['handOffsets']);
   }
   checkHandDiceLimit() {
     const game = this.game();
